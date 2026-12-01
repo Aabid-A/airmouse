@@ -109,8 +109,9 @@ class Part:
 
 
 def unquoted(text: str) -> str:
-    """The text without quote and backslash characters, so `commi''t` reads `commit`."""
-    return re.sub(r"[\\'\"]", "", text)
+    """The text with line continuations joined and quotes and backslashes removed,
+    so `commi''t` and `com\\` + newline + `mit` both read `commit`."""
+    return re.sub(r"[\\'\"]", "", text.replace("\\\n", ""))
 
 
 def mentions_commit(cmd: str) -> bool:
@@ -561,7 +562,7 @@ def check_commits(cmd: str, session_cwd: str, depth: int = 0, inside: bool = Fal
                 if any(needs_check(text) for text in code):
                     raise Blocked(f"a git commit may run through `{name or '<<'}`. "
                                   "Run `cd <worktree> && git commit ...` directly.")
-            elif any(COMMIT_MENTION.search(unquoted(text.replace("\\\n", ""))) for text in code):
+            elif any(COMMIT_MENTION.search(unquoted(text)) for text in code):
                 commit_in(cwd)  # another program mentions git commit: judge as before
             elif has_expansion(name) and "commit" in words:
                 raise Blocked(f"the command name is an expansion ({name}) next to `commit`.")

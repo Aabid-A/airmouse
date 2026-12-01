@@ -641,5 +641,46 @@ def test_cd_in_a_pipeline_or_background_does_not_move_the_shell(
     assert check(repo, monkeypatch, command.format(wt=repo.worktree)) == expected
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 <<'EOF'\nimport os; os.system('git \\\ncommit -m x')\nEOF",
+        "echo 'git \\\ncommit'",
+        "bash <<'EOF'\ngit \\\ncommit -m x\nEOF",
+        "git com\\\nmit -m x",
+        "bash <<'EOF'\ngit com\\\nmit -m x\nEOF",
+    ],
+)
+def test_line_continuations_are_joined_before_looking_for_commit(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, command: str
+):
+    assert check(repo, monkeypatch, command) == BLOCK
+
+
+def test_continuation_inside_commit_word_in_the_worktree_is_allowed(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+):
+    assert check(repo, monkeypatch, f"cd {repo.worktree} && git com\\\nmit -m x") == ALLOW
+
+
+# Accepted fail-closed over-blocks: these block on purpose. A change that lets
+# them through must be a deliberate decision, not a side effect.
+
+
+@pytest.mark.parametrize(
+    ("command", "session"),
+    [
+        ("uv run pytest -k commit", "wt"),  # a runner whose words say commit
+        ("ls | xargs grep commit", "wt"),  # same, through xargs
+        ("cd {wt} 2>/dev/null && git commit -m x", "main"),  # `2` reads as a second cd arg
+    ],
+)
+def test_accepted_over_blocks(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, command: str, session: str
+):
+    where = repo.main if session == "main" else repo.worktree
+    assert check(repo, monkeypatch, command.format(wt=repo.worktree), where) == BLOCK
+
+
 def test_error_fallback_uses_the_same_filter(repo: Repo, monkeypatch: pytest.MonkeyPatch):
     assert check(repo, monkeypatch, "c=comm; git -C '/a\x00' ${c}it -m x") == BLOCK
