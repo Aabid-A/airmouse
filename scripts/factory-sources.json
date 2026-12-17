@@ -1,0 +1,18 @@
+{
+  "files": {
+    ".claude/hooks/git-guardrails.py": "7eaa12396cd5d8969de57b6674fe49bb2e88209620021c415e45eddc7ab84056",
+    ".claude/skills/dispatch/context.py": "1d0b9a44003311f093ce7f7b36e483d6fc5ed08310a25f5364fcf259880aec60",
+    ".claude/skills/dispatch/digest.py": "9ab7ac9349b384a0af5472110bd70825723d69d327b37ca927f37e4ce4b6b539",
+    ".claude/skills/dispatch/experience.py": "0ce6c41aec6fae05c81c506f0692782e550698aec754608a3f45e29ffbe8c3b2",
+    ".claude/skills/dispatch/factory.py": "f70f8662e6cc1e51287c6d516084b0f027b423da3236ec63e6feee2e7a793e0c",
+    ".claude/skills/dispatch/github.py": "75095374074609f78b9e9f47af2ed6e66028de501228d0fa0c2017e132ae9fea",
+    ".claude/skills/dispatch/health.py": "9d197171c68bb4f082b4767d6fa29d26a7a2f7c00b928f611c2119b4d05083e4",
+    ".claude/skills/dispatch/ledger.py": "4bd3981dd09acbdb75b30d7cfb99ad0f00ca5941bee45a24e7ae28098bac986b",
+    ".claude/skills/dispatch/prose.py": "4f32661be3ebeb1a23fd26a7a1045eb41b03e2d8ed764ff8fbe1ced76fd6aa82",
+    ".claude/skills/dispatch/releases.py": "f09aa933e073b5644f6cf4e86006eb19f797038ce20a674acd0a49ff9cd84757",
+    ".claude/skills/dispatch/safety.py": "c5637c04008de45dae74f9a092412087c0adbd38f22181d17a4f515721c679d0",
+    ".claude/skills/dispatch/text.py": "76f41c50ec9167ab14862c2d367e1d6aad391a75b0f1e5394de18d388c9d9d73",
+    ".claude/skills/ui-design/scene-lifecycle.js": "b48266876a4feec995250fe14ba58b672a90c6dc3bf881b3bc728e38d63f7fec"
+  },
+  "format": "factory-source-hashes-v1"
+}

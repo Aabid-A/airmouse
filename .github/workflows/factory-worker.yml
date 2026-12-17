@@ -1,0 +1,226 @@
+name: factory-worker
+
+# One agent, one job, in a fresh runner. `factory.py route` turns the event into a mode:
+#   plan    an issue was labelled `idea`             -> a plan PR
+#   build   an issue was labelled `agent`            -> a PR that closes it
+#   revise  a reviewer requested changes, someone   -> new commits on the same PR
+#           with write access commented `/revise`,
+#           CI or hygiene failed, or the branch conflicts with main
+# Off unless the repo variable FACTORY_AGENTS is "on".
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  workflow_run:
+    workflows: [checks]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to plan (if labelled idea) or build
+      branch:
+        description: Or an agent/ branch with an open PR to revise
+      hygiene_pr:
+        description: Recheck this PR for fixable hygiene failures before revising
+      pr:
+        description: With a branch, its PR number, so this run queues behind other work on that PR
+
+permissions:
+  contents: read
+
+# One group per target and label: an issue by its number, a PR by its number, so a review,
+# a `/revise` comment, a failed check and a conflict on one PR queue instead of putting two
+# workers on one branch. Dispatch adds `agent` and `in-progress` together, which fires two
+# `labeled` events; the in-progress run gets its own group and is skipped by the job's `if`
+# at once, instead of queueing behind the real worker and showing up as a cancelled
+# (failed-looking) run. Manual runs share the `agent` group, so one issue never has two workers.
+concurrency:
+  group: factory-worker-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr || inputs.issue || github.event.workflow_run.head_branch || inputs.branch }}-${{ github.event.label.name || 'agent' }}
+  cancel-in-progress: false
+
+jobs:
+  work:
+    if: >-
+      vars.FACTORY_AGENTS == 'on' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issues' &&
+          (github.event.label.name == 'agent' || github.event.label.name == 'idea')) ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+          startsWith(github.event.comment.body, '/revise') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+        (github.event_name == 'pull_request_review' &&
+          github.event.review.state == 'changes_requested' &&
+          startsWith(github.event.pull_request.head.ref, 'agent/') &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'failure' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          startsWith(github.event.workflow_run.head_branch, 'agent/'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_TIMEOUT_MINUTES || '60') }}
+    env:
+      REPO: ${{ github.repository }}
+      FACTORY_AGENT_CMD: ${{ vars.FACTORY_AGENT_CMD }}
+      FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
+      FACTORY_MODEL_CHEAP: ${{ vars.FACTORY_MODEL_CHEAP }}
+      FACTORY_MODEL_STANDARD: ${{ vars.FACTORY_MODEL_STANDARD }}
+      FACTORY_MODEL_STRONG: ${{ vars.FACTORY_MODEL_STRONG }}
+      FACTORY_MODEL_FRONTIER: ${{ vars.FACTORY_MODEL_FRONTIER }}
+      FACTORY_MODEL_REVIEW: ${{ vars.FACTORY_MODEL_REVIEW }}
+      FACTORY_MODEL_DESIGN: ${{ vars.FACTORY_MODEL_DESIGN }}
+      FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
+      FACTORY_EFFORT_CHEAP: ${{ vars.FACTORY_EFFORT_CHEAP }}
+      FACTORY_EFFORT_STANDARD: ${{ vars.FACTORY_EFFORT_STANDARD }}
+      FACTORY_EFFORT_STRONG: ${{ vars.FACTORY_EFFORT_STRONG }}
+      FACTORY_EFFORT_FRONTIER: ${{ vars.FACTORY_EFFORT_FRONTIER }}
+      FACTORY_MAX_BUDGET_USD: ${{ vars.FACTORY_MAX_BUDGET_USD }}
+      FACTORY_BUDGET_CHEAP_USD: ${{ vars.FACTORY_BUDGET_CHEAP_USD }}
+      FACTORY_BUDGET_STANDARD_USD: ${{ vars.FACTORY_BUDGET_STANDARD_USD }}
+      FACTORY_BUDGET_STRONG_USD: ${{ vars.FACTORY_BUDGET_STRONG_USD }}
+      FACTORY_BUDGET_FRONTIER_USD: ${{ vars.FACTORY_BUDGET_FRONTIER_USD }}
+      FACTORY_MONTHLY_BUDGET_USD: ${{ vars.FACTORY_MONTHLY_BUDGET_USD }}
+      GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          token: ${{ secrets.FACTORY_GH_TOKEN }}
+
+      - name: Route the event
+        id: route
+        env:
+          EVENT: ${{ github.event_name }}
+          LABEL: ${{ github.event.label.name }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch || inputs.branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.issue.pull_request && github.event.issue.number || '' }}
+          COMMENT: ${{ github.event.comment.body }}
+          HYGIENE_PR: ${{ inputs.hygiene_pr }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          SENDER: ${{ github.event.sender.login }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          MAX_REVISIONS: ${{ vars.FACTORY_MAX_REVISIONS || '3' }}
+        run: |
+          factory="$(find . -path '*/skills/dispatch/factory.py' -not -path './node_modules/*' | head -1)"
+          if [ -z "$factory" ]; then echo "dispatch skill not installed" >&2; exit 1; fi
+          # Keep the default branch's recorder available after the worker changes branches.
+          cp -R "$(dirname "$factory")" "$RUNNER_TEMP/factory-dispatch"
+          python3 "$factory" route --repo "$REPO"
+
+      - uses: actions/setup-node@v4
+        if: steps.route.outputs.run == 'true' && hashFiles('.nvmrc', '.node-version') != ''
+        with:
+          node-version-file: ${{ hashFiles('.nvmrc') != '' && '.nvmrc' || '.node-version' }}
+
+      - uses: actions/setup-python@v5
+        if: steps.route.outputs.run == 'true' && hashFiles('.python-version') != ''
+        with:
+          python-version-file: .python-version
+
+      - name: Cache npm downloads
+        if: steps.route.outputs.run == 'true' && hashFiles('package-lock.json') != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache pip downloads
+        if: steps.route.outputs.run == 'true' && hashFiles('requirements*.txt', 'pyproject.toml') != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('requirements*.txt', 'pyproject.toml', '.python-version') }}
+
+      - name: Cache Playwright browsers
+        if: steps.route.outputs.run == 'true' && hashFiles('package-lock.json') != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Resolve the agent CLI version
+        id: cli
+        if: steps.route.outputs.run == 'true' && vars.FACTORY_AGENT_CMD == ''
+        run: |
+          version="$(npm view @anthropic-ai/claude-code version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$HOME/.cache/factory-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the agent CLI
+        if: steps.cli.outputs.version != ''
+        id: cli_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/factory-cli
+          key: claude-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.cli.outputs.version }}
+
+      - name: Install the agent CLI
+        if: steps.cli.outputs.version != '' && steps.cli_cache.outputs.cache-hit != 'true'
+        env:
+          CLI_VERSION: ${{ steps.cli.outputs.version }}
+        run: npm install -g --prefix "$HOME/.cache/factory-cli" "@anthropic-ai/claude-code@$CLI_VERSION"
+
+      - name: Save the installed CLI before running the worker
+        if: steps.cli.outputs.version != '' && steps.cli_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/factory-cli
+          key: ${{ steps.cli_cache.outputs.cache-primary-key }}
+
+      - name: Run the agent
+        if: steps.route.outputs.run == 'true'
+        env:
+          PROMPT: ${{ steps.route.outputs.prompt }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ steps.route.outputs.model }}
+          EFFORT: ${{ steps.route.outputs.effort }}
+          MAX_BUDGET_USD: ${{ steps.route.outputs.budget }}
+          BUILDER_TIER: ${{ steps.route.outputs.tier }}
+          REVIEW_MODEL: ${{ steps.route.outputs.review_model }}
+          DESIGN_REVIEW_MODEL: ${{ steps.route.outputs.design_review_model }}
+          WORDING_MODEL: ${{ steps.route.outputs.wording_model }}
+          FACTORY_USAGE_FILE: ${{ runner.temp }}/factory-usage.json
+        run: |
+          git config user.name "factory-agent"
+          git config user.email "factory-agent@users.noreply.github.com"
+          # a subscription token (claude setup-token) wins over an API key when both are set
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset ANTHROPIC_API_KEY; else unset CLAUDE_CODE_OAUTH_TOKEN; fi
+          if [ -n "$FACTORY_AGENT_CMD" ]; then
+            bash -c "$FACTORY_AGENT_CMD"
+          elif [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
+            echo "Set the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret." >&2; exit 1
+          else
+            claude -p "$PROMPT" --model "$MODEL" --effort "$EFFORT" --max-budget-usd "$MAX_BUDGET_USD" \
+              --dangerously-skip-permissions --output-format json > "$FACTORY_USAGE_FILE"
+          fi
+
+      - name: Hand over to a person if the worker crashed
+        if: (failure() || cancelled()) && steps.route.outputs.run == 'true'
+        env:
+          MODE: ${{ steps.route.outputs.mode }}
+          TARGET: ${{ steps.route.outputs.target }}
+          PR: ${{ steps.route.outputs.pr }}
+        run: |
+          n="${PR:-$TARGET}"; [ "$MODE" = revise ] || n="$TARGET"
+          gh api --method POST "repos/$REPO/issues/$n/comments" -f body="factory-worker ($MODE) stopped without finishing: ${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }}. Labelled needs-human."
+          gh api --method POST "repos/$REPO/issues/$n/labels" -f "labels[]=needs-human"
+          case "$MODE" in
+            build) gh api --method DELETE "repos/$REPO/issues/$n/labels/in-progress" || true ;;
+            plan)  gh api --method DELETE "repos/$REPO/issues/$n/labels/idea" || true ;;
+          esac
+
+      - name: Record the worker run
+        if: always() && steps.route.outputs.run == 'true'
+        env:
+          ROUTE_RECORD: ${{ steps.route.outputs.record }}
+          RESULT: ${{ job.status }}
+          FACTORY_USAGE_FILE: ${{ runner.temp }}/factory-usage.json
+        run: python3 "$RUNNER_TEMP/factory-dispatch/factory.py" ledger add --repo "$REPO"

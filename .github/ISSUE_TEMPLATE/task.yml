@@ -1,0 +1,76 @@
+name: Task
+description: One small piece of work that fits in one PR. The factory builds it as written.
+labels: ["ready"]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: One or two sentences. What this is for.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: A checklist someone else can verify. For planned UI work, quote the relevant Experience steps, states or copy. Mark items only a person can check (hardware, feel) with "(needs you)"; the PR then waits for that person to check them and merge.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: How it will be proven
+      description: A test, a screenshot, command output, or a before/after pair.
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options:
+        - feature
+        - ui
+        - bug
+        - refactor
+        - docs
+    validations:
+      required: true
+  - type: input
+    id: surfaces
+    attributes:
+      label: Surfaces
+      description: For UI work, name the screens, commands or other surfaces this task changes. For a planned task, use comma-separated names from the spec's Experience inventory.
+  - type: dropdown
+    id: direction-gate
+    attributes:
+      label: Direction gate
+      description: On a UI directions task, choose two options or three for a landing or hero. Leave empty on the build task and link its directions issue in Blocked by.
+      options:
+        - "2"
+        - "3"
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Difficulty
+      description: Picks the model. hard = hard to undo (data, schemas, auth, public APIs), concurrency, or several modules at once. easy = mechanical (copy, config, renames). Leave empty to go by Type.
+      options:
+        - easy
+        - normal
+        - hard
+  - type: input
+    id: files
+    attributes:
+      label: Files
+      description: Files or narrow subdirectories likely to change, comma-separated. Tasks with overlapping files run one at a time; a task with none runs alone.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What the builder needs and can't guess. Glossary terms, ADRs, design references, links.
+  - type: input
+    id: blocked
+    attributes:
+      label: Blocked by
+      description: "#12, #13, or none."

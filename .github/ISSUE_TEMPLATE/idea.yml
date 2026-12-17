@@ -1,0 +1,30 @@
+name: Idea
+description: Something bigger than one PR. The factory plans it and opens a plan PR for you to review.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who has it, and what goes wrong for them today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Wanted outcome
+      description: What is true when this is done, in a sentence or more. Say what you have already decided. The planner settles details itself and asks you about direction in the plan PR.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits
+      description: Out of scope, deadlines, things that must not change.
+  - type: checkboxes
+    id: direction-set
+    attributes:
+      label: Direction
+      description: Leave it empty for a big or open idea. The factory then plans it only if it is small, and otherwise asks for a grill session instead of guessing.
+      options:
+        - label: "Direction is set: PRODUCT.md and this issue say what to build. Plan it without a grill session."

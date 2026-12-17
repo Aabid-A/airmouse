@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Use when the user asks for a retro, after a task that went badly (a missed bug, a long detour, a failed review), or when the user corrects an agent for a mistake it has made before. Makes repeated mistakes impossible - structure first, then types, lint, tests, and docs last - and keeps the rule table in AGENTS.md honest. Improves the system, not just the code.
+description: Use when asked for a retro, after a task that went badly (a missed bug, a long detour, a PR that needed several rounds of changes), or when a reviewer corrects a mistake agents have made before. Makes repeated mistakes impossible - structure first, then types, lint, tests, and docs last - and keeps the rule table in AGENTS.md honest. Improves the system, not just the code.
 ---
 
 # Retro
@@ -11,10 +11,17 @@ and takes the shortest path that passes the checks.
 
 ## 1. Find the mistake classes
 
-Read what happened: the issue, PR, review comments, reverts, commits, the
-session log if available, and comments that explain workarounds. Group the
+Read what happened: the issues, the PRs and above all their "changes requested"
+reviews, reverts, commits, PRs labelled `needs-human`, and comments that
+explain workarounds. Group the
 mistakes into classes. A class counts once it has happened twice; a first-time
 mistake gets noted, not a new rule.
+
+Read `factory.py ledger summary` for first-try merges, time to PR and merge,
+and known cost by tier and Type. Trace easy tasks with repeated revisions
+to the task and its PR. When a pattern repeats, propose a single routing
+cell change in `factory.json` or improve the planner's Difficulty guidance.
+Open a PR for the owner and compare the next 30-day summary.
 
 Also check:
 - **Checks:** read `scripts/check.sh` and CI. A check that exists but is
@@ -46,29 +53,29 @@ Also check:
 
 Every new check must fail on a real past mistake (revert to it, or replay it in
 a scratch branch) and pass on the fix. Run the same command locally and in CI.
-An exception goes on the offending line with a reason, an expiry date, and the
-user's approval.
+An exception goes on the offending line with a reason and an expiry date.
 
 ## 4. Keep the rule table
 
 `AGENTS.md` has a "Rules and what enforces them" table. Each rule names its
-enforcer: a check, type, test, review, or "nothing yet". When the user corrects
-an agent, fix the mistake and add or update the row. If the rule was already
+enforcer: a check, type, test, review, or "nothing yet". When a reviewer
+corrects an agent, fix the mistake and add or update the row. If the rule was already
 there with nothing enforcing it, that's a repeat: fix it at a higher level now.
 Drop a row once the structure makes the mistake impossible.
 
-## 5. Propose, then act
+## 5. Ship it as a PR
 
-Present the classes, most frequent first: the evidence, the level you chose,
-and why a higher level didn't work. On the user's yes, make one commit per
-class through the normal workflow. Factory changes go to the factory repo, then
-into projects with `install.sh --update`.
+One commit per class, through the normal workflow (`start`, `ship`). The PR
+body lists the classes, most frequent first: the evidence, the level you chose,
+and why a higher level didn't work. The reviewer's approval is the yes.
+A fix to a factory skill goes to the factory repo, not the project's copy;
+`install.sh --update` then brings it into each project.
 
 ## Rules
 
 - Prefer structure over a check, a check over a rule, a rule over a sentence.
 - `AGENTS.md` loads into every session: pointers, essentials and the table only.
-- Don't change anything without the user's yes.
+- Project rules go below the factory block in `AGENTS.md`; `--update` replaces the block.
 
 Adapted from Matt Pocock's `retro` skill (MIT) and pstack's `correct` skill by
 Lauren Tan (MIT).

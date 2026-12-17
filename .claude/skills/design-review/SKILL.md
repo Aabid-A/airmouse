@@ -1,38 +1,58 @@
 ---
 name: design-review
-description: Use after building or changing UI, before shipping. Captures screenshots across widths, themes and states, critiques them against the ui-design rules, and fixes issues. Produces before/after screenshots for the PR.
+description: Use after building or changing UI, before shipping. Capture the surface and its reference, get an independent visual review and record scores and evidence in the PR.
 ---
 
-# Design Review
+# Design review
 
-Judge the UI by looking at it, not by reading the code.
+The builder gathers evidence. A reviewer who has never seen the build session
+scores it. Use [rubric.md](rubric.md) for the ten items and pass thresholds.
 
-## Steps
+## Builder
 
-1. **Run the app**, with the `verify-<app>` skill if the project has one
-   (check `lsof -i :<port>` so you're viewing your own server).
-2. **Capture screenshots** with a browser tool (Playwright, `agent-browser`, or
-   the available browser/computer tools) into `.artifacts/<task>/design/`:
-   - widths: 375, 768, 1280
-   - themes: light and dark
-   - states: default, hover or focus, loading, empty, error, and a long-content
-     case (long names, many items)
-   For a change to an existing screen, capture BEFORE as well, from `origin/main`.
-3. **Look at every screenshot** and score against `/ui-design`. Check:
-   - Alignment and spacing consistent with the scale? Anything cramped or floating?
-   - Clear hierarchy: can you tell what matters in two seconds?
-   - Contrast, text size and line length legible?
-   - Same components and tokens as the rest of the app? Nothing off-brand?
-   - Broken layouts, overflow, clipped text, layout shift?
-   - Keyboard focus visible? (tab through once)
-4. **List issues** with severity (blocker, polish) and a screenshot reference.
-5. **Fix blockers and polish**, re-capture, and repeat. Cap at 3 rounds.
-6. **Write the result** into `.artifacts/<task>/design/review.md`: the
-   screenshots, issues found and fixed, and anything left. Put the before/after
-   table in the PR body.
+1. Start the app with its verification skill and walk the planned journey.
+   When AGENTS.md names a preview host, verify its deployment is for the current PR
+   commit and capture the journey there. If unavailable, capture locally and say so.
+   Run `scripts/ui-check.sh` where installed. Resolve failing checks and read
+   `.artifacts/ui/report.md` for unexpected motion or a measure near its limit.
+2. Find the selected direction in the merged directions PR. For an existing
+   surface use the project's named reference. Capture its frame at the same
+   viewport width as the build, with the intended theme and state.
+3. Capture the build at 375, 768 and 1280 pixels, in light and dark themes
+   where supported. Include default, hover, keyboard focus, loading, empty,
+   error, success and stressed content. For an existing screen also capture
+   its state before the change. Store captures under `.artifacts/<task>/design/`.
+4. Capture motion with `UI_VIDEO=1 scripts/ui-check.sh motion` or the
+   project's recorder. Supply four frames across each changed transition.
+   Include poster, first and mid-motion frames and the reduced-motion view
+   for a scene or film. For desktop or hardware surfaces use native captures.
+5. Compare the reference and build at the same width. With the UI kit, run
+   `node scripts/compare-frames.mjs reference.png build.png round-1.png`.
+   Without it, arrange the original frames side by side at matching scale.
+   Include the originals so the reviewer can inspect details.
+6. Give the reviewer **only** the captures and motion frames, chosen reference,
+   STYLE.md and rubric. Keep implementation details and earlier scores out of
+   each round. Supply image files in a format the reviewer can actually view.
 
-## Honesty
+## Independent reviewer
 
-- If you can't run the app or take screenshots, say so. Don't approve a design
-  you haven't seen.
-- Don't redesign beyond the task's scope. Note larger problems as follow-ups.
+Use a fresh reviewer on `$DESIGN_REVIEW_MODEL` or the model named by
+`factory.py step design-review`. When the harness cannot choose that model,
+start a fresh context within the existing job and record its model. A separate
+CLI requires an enforced shared worker budget and combined usage accounting.
+If no fresh reviewer can read images, put `Not scored` under `## Design review`
+and leave the PR for the owner.
+
+Read the evidence and score the rubric. Cite the width, state or motion frame
+that supports each score. Identify the smallest visible correction for a low
+score. Report any missing evidence. Judge perceived motion from frames or clips;
+only a device measurement can establish frame rate.
+
+## Record and revise
+
+Put all ten scores and their evidence under `## Design review` in the PR.
+Keep the before/after images, measurements, findings and fixes in the evidence.
+Fix visible problems and recapture before requesting a new independent review.
+Stop after three rounds. A score below 3, a mean below 4, or unscored work
+holds a UI PR for the owner. Mark any remaining device-only hand checks
+“(needs you)”. Changes to a budget or baseline need their own explanation.

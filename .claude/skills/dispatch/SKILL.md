@@ -1,94 +1,87 @@
 ---
 name: dispatch
-description: Use when the user wants several issues worked on, or asks to run the board, dispatch work, or assign agents. Acts as the orchestrator - picks a batch of unblocked issues that won't collide, builds a focused context packet for each, launches one worker per issue, tracks them to PR and review, and reports back. Merges only by turning on GitHub auto-merge for PRs the merge policy marks safe.
+description: Use when asked to run the board, see what is in flight or what waits for the owner, start several issues at once, or work out why the factory is idle. Explains the unattended loop that factory.py runs in GitHub Actions, the digest, and how to run the same loop from a session with subagents when Actions is off.
 ---
 
 # Dispatch
 
-You are the **orchestrator**. You don't write feature code. You choose work,
-give each worker exactly the context it needs, launch it, and keep the board honest.
+`factory.py` in this folder is the orchestrator. It uses no model: it reads
+GitHub and moves labels. You don't write feature code in this skill.
 
-## 1. Read the board
+## The loop (GitHub Actions, `FACTORY_AGENTS` = `on`)
+
+| Event | What runs | Result |
+|---|---|---|
+| issue labelled `idea` | `factory.py route`, then the planner (`plan`) | plan PR; or "needs a grill session" and `needs-human` for an idea too open to plan |
+| plan PR merged | `factory.py dispatch` | task issues, `ready` or `blocked` |
+| slot free, work `ready` | `factory.py dispatch` | issue labelled `agent` + `in-progress` |
+| claimed directions issue | worker (`ui-design/directions.md`) | options PR for the owner, build issue blocked |
+| issue labelled `agent` | worker (`start`, build, `prove`, `ship`) | PR, issue `needs-review` |
+| reviewer requests changes, a `/revise` comment, CI or prose checks fail, code evidence is empty, branch conflicts | worker (`revise`) | new commits on the PR |
+| a PR is pushed to or edited, or its auto-merge is turned on | `factory.py hygiene` and `automerge --recheck` | the `pr-hygiene` check; auto-merge off if the PR is not safe |
+| safe PR goes green, or a person approves or merges | GitHub auto-merge | issue closed, next sweep |
+| every day | `factory.py digest` | the pinned "Factory digest" issue, rewritten |
+
+`dispatch` also runs every hour, so a missed event never stalls the loop.
+
+Run `factory.py routes` for the default routing cells. `board` shows each
+candidate's directions or build tier as `model`. `factory.py step review --builder-tier strong`
+resolves a single step, including effort and budget. Set the same
+`FACTORY_MODEL_*`, `FACTORY_EFFORT_*` and `FACTORY_BUDGET_*_USD` variables
+locally as in Actions. Project overrides live in `factory.json` under `routing`;
+the opt-in `frontier` tier (Fable) is reached only from there.
+
+## Read the board
 
 ```bash
-python3 <skills-dir>/dispatch/board.py --batch 3
+python3 <skills-dir>/dispatch/factory.py board              # the plan as JSON, changes nothing
+python3 <skills-dir>/dispatch/factory.py dispatch --dry-run # what a sweep would do
 ```
 
-No `gh`? List open issues with the GitHub MCP tools, save them as
-`issues.json` (a list of `{number, title, labels, body, assignees, createdAt}`,
-labels as `{"name": ...}`), then run `board.py --from-file issues.json --batch 3`.
+`batch` is what would start now. Everything else carries its reason:
+`held_because` (files overlap work in flight, or the batch is full),
+`blocked_by`, `not_ready_because`. The rules are in the docstring of
+`factory.py`. Nothing starts while the review queue is full
+(`FACTORY_MAX_OPEN_PRS`): unreviewed PRs are the bottleneck, so more of them
+only adds conflicts.
 
-It prints JSON: `batch` (unblocked `ready` issues ranked by how much they
-unblock, with no overlapping `Files:`), `held`, `blocked` and `in_progress`. It
-changes nothing. Default batch is 3; start with 1–2 on a new project.
+Why is nothing happening? In order: `FACTORY_AGENTS` is not `on`; the month's
+model spend reached `FACTORY_MONTHLY_BUDGET_USD`; the review queue is full; every `ready` issue is held or blocked; an issue is
+`needs-human`; an idea was refused and waits for a grill session; a PR waits
+for the owner. `gh run list --workflow factory-dispatch` shows each sweep's
+reasons.
 
-Check each candidate quickly: are the acceptance criteria clear? Is the
-`## Context` section filled in? If not, fix the issue (with the user's yes) or
-leave it out. An issue with no `Files:` is treated as touching everything, so
-it runs alone.
+## What waits for the owner
 
-## 2. Propose the plan and wait
+```bash
+python3 <skills-dir>/dispatch/factory.py digest --dry-run   # print it; without the flag, rewrite the issue
+```
 
-Show the user one line per issue: number, title, type, worker model, files.
-Also list what is held or blocked and why. **Launch nothing until they say yes.**
+The digest lists every PR and idea that needs the owner with the reason
+(decisions to answer, a protected path, a plan to merge, a grill session),
+what is stuck, what merged in the last day, and what is in flight against the
+caps. Its 30-day ledger groups run costs and delivery times by tier and Type,
+and flags easy tasks that took two or more revisions. It lives in one pinned issue and comments there only when something new
+waits. A PR is held from merging itself by `factory.py automerge`; the rules
+and the list of protected paths are in `safety.py`, and a project adds its own
+paths under `protected` in `factory.json`.
 
-## 3. Build a context packet per issue
+## Run it from a session (no Actions)
 
-Fill in [worker-brief.md](worker-brief.md) for each issue. Include only:
-- the issue text and acceptance criteria, and the spec it is part of, if any
-- the `GLOSSARY.md` terms and ADRs it names (paste the relevant lines, not whole files)
-- the files to start from, and the checks to run
-- for UI: the style mode, the named `design-references/sites/*.md`, and the `ui-design` skill
-- the skills for its type (table below)
-
-Leave out everything else: other issues, this conversation, unrelated docs.
-A focused worker makes fewer mistakes and costs less.
-
-| Type | Skills to name | Model |
-|---|---|---|
-| `feature` | pick-issue, new-feature, code-structure, prove, ship | standard |
-| `ui` | the above + ui-design, design-review | strongest available |
-| `bug` | prove (failing test first), then the feature skills | standard |
-| `refactor` | code-structure, prove (behaviour unchanged) | strongest available |
-| `docs` | new-feature, ship (no review loop) | cheapest available |
-
-"Model" is a hint. Use what the harness and the user allow.
-
-## 4. Claim and launch
-
-For each approved issue: claim it
-(`gh issue edit <n> --add-label in-progress --remove-label ready --remove-label blocked`), then launch
-one worker with its packet as the whole prompt. Use the best option you have:
-1. **Subagents** in this harness, in the background, one per issue.
-2. **Headless CLI** in its own worktree: `claude -p "<packet>"`,
-   `codex exec "<packet>"`, or your harness's equivalent.
-3. **Separate sessions** the user opens, each pasted one packet.
-4. **No parallelism**: work the batch yourself, one issue at a time, with a fresh
-   context for each where possible.
-
-Workers follow the normal workflow (isolate, build, prove, ship) and stop at an
-open PR with `needs-review`.
-
-## 5. Track and gate
-
-- Keep a short ledger: issue, worker, branch, PR, state.
-- When a PR opens, run `review-loop` on it **from a context that is not the
-  worker**: a separate reviewer, not the one that wrote it.
-  When it passes, apply the merge policy (`ship` step 8): auto-merge if safe,
-  otherwise label the issue `parked` with the reason.
-- If a worker is stuck or widens scope, stop it, comment on the issue, and put
-  the label back to `ready` or `blocked`.
-- When the batch is done, run `board.py` again: merged work may unblock more.
-
-## 6. Report
-
-For each issue: PR link, check result, review result, and anything open.
-Then suggest the next batch. Run `retro` if a worker went wrong.
+1. `factory.py dispatch` publishes merged plans and tidies the board. It also
+   labels the next batch `agent`, which starts nothing without Actions, but
+   marks the issues as claimed for you.
+2. For each claimed issue, run `factory.py brief <issue>`. Use its output
+   as the whole worker prompt. Its context pack points to the spec, files,
+   Experience rows, decisions, domain terms and references named by the task. Launch a fresh worker with the model, effort
+   and budget it gives you, in a worktree dedicated to that issue. If the
+   harness cannot set a model per worker, use a CLI that accepts a model
+   flag. Run one worker at a time if fresh concurrent sessions are unavailable.
+3. When a PR needs changes, run `revise` on it from a fresh context.
+4. Report per issue: PR link, check result, review-loop result, what is open.
 
 ## Never
 
-- Merge by hand, or auto-merge a PR the merge policy parks.
-- Launch workers without the user's yes for that batch.
-- Give two workers overlapping files.
-- Hand a worker the whole conversation; give it the packet.
-- Report a PR as done when checks or review haven't passed.
+- Start an issue the board holds, or give two workers overlapping files.
+- Hand a worker this conversation; give it the brief.
+- Merge by hand. Auto-merge on safe PRs, or a person, does that.

@@ -1,0 +1,13 @@
+{
+  "protected": [],
+  "routing": {},
+  "slop": { "duplicateLines": 8, "commands": [] },
+  "perf": [
+    {
+      "name": "cursor path per frame",
+      "command": "uv run python tests/bench_controller.py",
+      "metric": "p95_ms",
+      "max": 1
+    }
+  ]
+}

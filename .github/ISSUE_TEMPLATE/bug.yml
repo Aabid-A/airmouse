@@ -1,0 +1,57 @@
+name: Bug
+description: Something is broken
+labels: ["bug", "ready"]
+body:
+  - type: textarea
+    id: happens
+    attributes:
+      label: What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Screenshot, log or command output. The fix adds an "after" to match.
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] The steps above no longer reproduce the bug
+        - [ ]
+    validations:
+      required: true
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Difficulty
+      description: Picks the model. hard = hard to undo (data, schemas, auth, public APIs), concurrency, or several modules at once. easy = mechanical (copy, config, renames). Leave empty to go by Type.
+      options:
+        - easy
+        - normal
+        - hard
+  - type: input
+    id: files
+    attributes:
+      label: Files
+      description: Paths likely involved, comma-separated. Leave empty if unknown; the fix then runs alone.
+  - type: input
+    id: blocked
+    attributes:
+      label: Blocked by
+      description: "#12, or none."

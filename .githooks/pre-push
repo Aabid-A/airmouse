@@ -11,6 +11,8 @@ while read -r _local_ref _local_sha remote_ref _remote_sha; do
   esac
 done
 if [ "${SKIP_CHECKS:-0}" != "1" ] && [ -x scripts/check.sh ]; then
-  scripts/check.sh || { echo "Blocked: scripts/check.sh failed." >&2; exit 1; }
+  args=()
+  if grep -qxF '# factory-check: supports --quick' scripts/check.sh; then args+=(--quick); fi
+  scripts/check.sh "${args[@]}" || { echo "Blocked: scripts/check.sh failed." >&2; exit 1; }
 fi
 exit 0

@@ -1,0 +1,14 @@
+# Who reviews what. GitHub asks these owners for a review on every PR that
+# touches their paths, and the ruleset requires one of them to approve.
+# With no entry for a path, any collaborator's approval is enough.
+# Later lines win. Use teams where you can, so reviews don't wait on one person.
+#
+# *                    @your-org/engineers
+# /web/                @your-org/frontend
+# /api/                @your-org/backend
+#
+# One-way doors (data, schemas, auth, billing, CI and the factory itself):
+# /migrations/         @your-org/leads
+# /.github/            @your-org/leads
+# /scripts/check.sh    @your-org/leads
+# /AGENTS.md           @your-org/leads
