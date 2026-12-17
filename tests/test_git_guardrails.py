@@ -657,6 +657,35 @@ def test_line_continuations_are_joined_before_looking_for_commit(
     assert check(repo, monkeypatch, command) == BLOCK
 
 
+@pytest.mark.parametrize("prefix", ["f", "r", "u", "b", "rb", "F"])
+def test_python_string_prefixes_do_not_hide_git_commit(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, prefix: str
+):
+    command = f"python3 -c \"import os; os.system({prefix}'git commit -m y')\""
+    assert check(repo, monkeypatch, command) == BLOCK
+    quoted_word = f"python3 -c \"import os; os.system('git ' + {prefix}'commit')\""
+    assert check(repo, monkeypatch, quoted_word) == BLOCK
+
+
+def test_commit_followed_by_punctuation_is_seen_but_commit_tree_is_not(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+):
+    assert check(repo, monkeypatch, "python3 -c \"import os; os.system('git commit')\"") == BLOCK
+    tree = "python3 -c \"import os; os.system('git commit-tree HEAD^{tree}')\""
+    assert check(repo, monkeypatch, tree) == ALLOW
+
+
+def test_continuation_in_the_git_word_with_a_variable_subcommand_blocks(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+):
+    assert check(repo, monkeypatch, "c=comm; gi\\\nt ${c}it -m x") == BLOCK
+
+
+def test_crlf_continuation_in_a_python_here_doc_blocks(repo: Repo, monkeypatch: pytest.MonkeyPatch):
+    command = "python3 <<'EOF'\nimport os; os.system('git \\\r\ncommit -m x')\nEOF"
+    assert check(repo, monkeypatch, command) == BLOCK
+
+
 def test_continuation_inside_commit_word_in_the_worktree_is_allowed(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ):

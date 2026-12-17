@@ -33,7 +33,7 @@ RULES = [
 ]
 
 PROTECTED_BRANCHES = ("main", "master")
-COMMIT_MENTION = re.compile(r"\bgit\b.*\bcommit(\s|$)")
+COMMIT_MENTION = re.compile(r"\bgit\b.*\bcommit(?![\w-])")  # not commit-tree
 MAX_DEPTH = 20  # nested $(...) levels the hook will follow
 SUBST_WORD = re.compile(r"\$__guardrail_subst_(\d+)__")
 HEREDOC_WORD = re.compile(r"__guardrail_heredoc_(\d+)__")
@@ -108,19 +108,26 @@ class Part:
         return self.before in ("|", "|&") or self.after in ("|", "|&", "&")
 
 
-def unquoted(text: str) -> str:
-    """The text with line continuations joined and quotes and backslashes removed,
-    so `commi''t` and `com\\` + newline + `mit` both read `commit`."""
-    return re.sub(r"[\\'\"]", "", text.replace("\\\n", ""))
+def readings(text: str) -> tuple[str, str]:
+    """Two ways to read text when looking for git and commit, both with line
+    continuations joined (`\\` + LF or CRLF): as written, so `f'git commit'`
+    still shows `git`, and with quotes and backslashes removed, so `commi''t`
+    and `com\\` + newline + `mit` read `commit`."""
+    joined = text.replace("\\\r\n", "").replace("\\\n", "")
+    return joined, re.sub(r"[\\'\"]", "", joined)
+
+
+def says(pattern: str | re.Pattern[str], text: str) -> bool:
+    return any(re.search(pattern, reading) for reading in readings(text))
 
 
 def mentions_commit(cmd: str) -> bool:
-    return bool(re.search(r"\bcommit\b", unquoted(cmd)))
+    return says(r"\bcommit\b", cmd)
 
 
 def needs_check(cmd: str) -> bool:
     """Only these commands can hold a git commit (`git $c` counts: c may be commit)."""
-    return mentions_commit(cmd) or ("$" in cmd and bool(re.search(r"\bgit\b", unquoted(cmd))))
+    return mentions_commit(cmd) or ("$" in cmd and says(r"\bgit\b", cmd))
 
 
 # --- Text pre-pass: comments, here-documents and command substitutions ------
@@ -562,7 +569,7 @@ def check_commits(cmd: str, session_cwd: str, depth: int = 0, inside: bool = Fal
                 if any(needs_check(text) for text in code):
                     raise Blocked(f"a git commit may run through `{name or '<<'}`. "
                                   "Run `cd <worktree> && git commit ...` directly.")
-            elif any(COMMIT_MENTION.search(unquoted(text)) for text in code):
+            elif any(says(COMMIT_MENTION, text) for text in code):
                 commit_in(cwd)  # another program mentions git commit: judge as before
             elif has_expansion(name) and "commit" in words:
                 raise Blocked(f"the command name is an expansion ({name}) next to `commit`.")
