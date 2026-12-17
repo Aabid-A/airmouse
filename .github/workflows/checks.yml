@@ -37,3 +37,14 @@ jobs:
 
       - name: Run project checks
         run: bash scripts/check.sh
+
+  pr-hygiene:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Block PRs opened from main
+        run: |
+          if [ "${{ github.head_ref }}" = "main" ] || [ "${{ github.head_ref }}" = "master" ]; then
+            echo "Open PRs from a task branch, not main." >&2
+            exit 1
+          fi
