@@ -31,7 +31,8 @@ Rules:
 - Large repos with several areas: a root `GLOSSARY-MAP.md` linking one glossary per area.
 
 When the user, an issue or the code uses a term differently from the glossary,
-say so at once and ask which is right.
+say so at once. With a person in the session, ask which is right. Unattended,
+keep the glossary's meaning and note the conflict under Assumptions in the PR.
 
 ## ADRs (docs/adr/0001-slug.md)
 

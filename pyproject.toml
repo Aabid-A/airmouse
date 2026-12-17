@@ -35,7 +35,7 @@ packages = ["src/airmouse"]
 line-length = 100
 src = ["src", "tests"]
 # The factory's own scripts and hooks are not project code.
-extend-exclude = [".claude"]
+extend-exclude = [".claude", "scripts/slop-check.py", "scripts/perf-check.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

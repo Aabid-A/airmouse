@@ -1,0 +1,42 @@
+name: factory-health
+
+on:
+  schedule:
+    - cron: '21 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: factory-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    if: >-
+      (vars.FACTORY_AGENTS == 'on' || github.event_name == 'workflow_dispatch') &&
+      github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: hashFiles('.nvmrc', '.node-version') != ''
+        with:
+          node-version-file: ${{ hashFiles('.nvmrc') != '' && '.nvmrc' || '.node-version' }}
+      - uses: actions/setup-python@v5
+        if: hashFiles('.python-version') != ''
+        with:
+          python-version-file: .python-version
+      - name: Check the default branch and investigate failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          factory="$(find . -path '*/skills/dispatch/factory.py' -not -path './node_modules/*' -print -quit)"
+          python3 "$factory" health --repo "$GITHUB_REPOSITORY"

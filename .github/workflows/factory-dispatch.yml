@@ -1,0 +1,48 @@
+name: factory-dispatch
+
+# The orchestrator. No model: one sweep of `factory.py dispatch`, which publishes
+# merged plans as issues, tidies the board and starts workers in free slots.
+# Off unless the repo variable FACTORY_AGENTS is "on".
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"   # hourly sweep, so a missed event never stalls the factory
+  pull_request:
+    types: [closed]
+  issues:
+    types: [closed, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    # Issue label events count only when work arrives (`ready`) or a slot frees (`in-progress` removed).
+    if: >-
+      vars.FACTORY_AGENTS == 'on' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'issues' || github.event.action == 'closed' ||
+        (github.event.action == 'labeled' && github.event.label.name == 'ready') ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'in-progress'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Sweep
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN }}
+          FACTORY_MONTHLY_BUDGET_USD: ${{ vars.FACTORY_MONTHLY_BUDGET_USD }}
+        run: |
+          factory="$(find . -path '*/skills/dispatch/factory.py' -not -path './node_modules/*' | head -1)"
+          if [ -z "$factory" ]; then echo "dispatch skill not installed" >&2; exit 1; fi
+          python3 "$factory" dispatch --repo "${{ github.repository }}" \
+            --max-workers "${{ vars.FACTORY_MAX_WORKERS || 2 }}" \
+            --max-open-prs "${{ vars.FACTORY_MAX_OPEN_PRS || 5 }}"

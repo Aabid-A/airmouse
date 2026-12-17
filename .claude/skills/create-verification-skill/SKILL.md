@@ -9,9 +9,10 @@ Every project needs one scripted way to drive the real app the way a user does
 and capture proof. This skill writes that as a skill inside the project, so
 `prove` and `design-review` stop improvising.
 
-## 1. Study the repo, not the user
+## 1. Study the repo
 
-Answer from the code; ask the user only what you can't observe.
+Answer from the code. What you can't observe, assume, and list under
+Assumptions in the PR.
 
 - **Surface:** what does a user touch? Web UI, CLI, desktop app, API, mobile,
   hardware input? Pick the main one; note the others.
@@ -26,9 +27,26 @@ Answer from the code; ask the user only what you can't observe.
 - **Isolate:** can two instances run side by side (ports, data dirs)? If not,
   say so in the generated skill.
 - **Human-only:** which behaviour can only a person check (hand movement,
-  feel, a physical device)? List it; those criteria stay `human-verified`.
+  feel, a physical device)? List it; those criteria are marked "(needs you)" for the reviewer.
 
 If the app doesn't build or start, fix that or report it first.
+
+**No browser: desktop apps and live input.** When the user touches a desktop
+window or a device (camera, microphone, sensor, controller), drive it without
+the device:
+
+- **Record once, replay always.** Commit a few short input clips under
+  `tests/fixtures/` (seconds, not minutes): one per gesture or case, plus an
+  empty scene and a hard one (poor light, two hands). Each has a sidecar file
+  with what should happen ("cursor moves right by about 200 px, then a click").
+- **A headless run mode.** Add a flag or entry point that reads a clip instead
+  of the device and writes what the app did to a file (cursor moves, clicks,
+  keystrokes, timings) instead of touching the OS. The real OS layer stays a
+  thin adapter that tests never call.
+- **Evidence** is the action log compared with the sidecar, per-stage timings,
+  and, where the app has a window, a screenshot from the OS (`screencapture`
+  on macOS) or the harness's computer-use tool.
+- **Human-only** stays human-only: how it feels with a real hand and camera.
 
 ## 2. Write the skill
 
@@ -48,7 +66,7 @@ each filled from what you found, no placeholders:
   state. Check side effects (files, rows, messages).
 - **Cleanup:** stop only what this run started (never kill by process name).
   Keep the evidence.
-- **Human-only checks:** the behaviours from step 1, with what the user should try.
+- **Human-only checks:** the behaviours from step 1, with what the reviewer should try.
 - **Helpers:** any script you add is executable and its usage is shown.
 
 ## 3. Seed the feature map

@@ -1,0 +1,38 @@
+name: factory-digest
+
+# Once a day, and on demand: `factory.py digest` rewrites the pinned "Factory digest"
+# issue. No model; seconds. Off unless the repo variable FACTORY_AGENTS is "on",
+# except when started by hand.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-digest
+  cancel-in-progress: true
+
+jobs:
+  digest:
+    if: vars.FACTORY_AGENTS == 'on' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Write the digest
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN }}
+          FACTORY_MONTHLY_BUDGET_USD: ${{ vars.FACTORY_MONTHLY_BUDGET_USD }}
+        run: |
+          factory="$(find . -path '*/skills/dispatch/factory.py' -not -path './node_modules/*' | head -1)"
+          if [ -z "$factory" ]; then echo "dispatch skill not installed" >&2; exit 1; fi
+          python3 "$factory" digest --repo "${{ github.repository }}" \
+            --max-workers "${{ vars.FACTORY_MAX_WORKERS || 2 }}" \
+            --max-open-prs "${{ vars.FACTORY_MAX_OPEN_PRS || 5 }}"

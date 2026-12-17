@@ -45,7 +45,7 @@ def main():
                 print(f"BLOCKED by git-guardrails: {why}\nCommand: {part.strip()}", file=sys.stderr)
                 return 2
         if re.search(r"\bgit\b.*\bcommit(\s|$)", part) and current_branch(data.get("cwd")) in ("main", "master"):
-            print("BLOCKED by git-guardrails: committing on main. Use /new-feature "
+            print("BLOCKED by git-guardrails: committing on main. Use the start skill "
                   "to make a task branch first.", file=sys.stderr)
             return 2
     return 0
